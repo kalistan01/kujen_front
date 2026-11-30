@@ -36,6 +36,7 @@ import {
 import { brand } from "@/lib/brand";
 import { getAuthUser, userInitials } from "@/lib/auth";
 import { can, P } from "@/lib/permissions";
+import { useOtPendingCount } from "@/hooks/useOtPendingCount";
 
 const API_URL = import.meta.env.VITE_API_URL;
 const SIDEBAR_STORAGE_KEY = "rg-sidebar-open";
@@ -159,6 +160,9 @@ export const Layout = () => {
           !item.permission || item.permission.some((id) => can(id, user))
       ),
     [user]
+  );
+  const otPendingCount = useOtPendingCount(
+    menuItems.some((item) => item.id === "ot-paid")
   );
   const [sidebarOpen, setSidebarOpen] = useState(readSidebarOpen);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -295,12 +299,19 @@ export const Layout = () => {
               </p>
               {menuItems.map((item) => {
                 const Icon = item.icon;
+                const badgeCount =
+                  item.id === "ot-paid" ? otPendingCount : 0;
+                const badgeText = badgeCount > 99 ? "99+" : String(badgeCount);
                 return (
                   <NavLink
                     to={item.path}
                     key={item.id}
                     end={item.path === "/"}
-                    title={item.label}
+                    title={
+                      badgeCount
+                        ? `${item.label} (${badgeCount} pending)`
+                        : item.label
+                    }
                     onClick={() => {
                       if (!isDesktopWidth()) setSidebarOpen(false);
                     }}
@@ -320,13 +331,18 @@ export const Layout = () => {
                         )}
                         <span
                           className={cn(
-                            "flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors",
+                            "relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors",
                             isActive
                               ? "bg-sidebar-primary text-sidebar-primary-foreground"
                               : "bg-sidebar-foreground/10 text-sidebar-foreground group-hover:bg-sidebar-foreground/15"
                           )}
                         >
                           <Icon className="h-3.5 w-3.5" />
+                          {badgeCount && !sidebarOpen ? (
+                            <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-bold leading-none text-white">
+                              {badgeText}
+                            </span>
+                          ) : null}
                         </span>
                         <span
                           className={cn(
@@ -336,6 +352,14 @@ export const Layout = () => {
                         >
                           {item.label}
                         </span>
+                        {badgeCount && sidebarOpen ? (
+                          <span
+                            className="ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-rose-600 px-1.5 text-[10px] font-bold leading-none text-white"
+                            aria-label={`${badgeCount} pending`}
+                          >
+                            {badgeText}
+                          </span>
+                        ) : null}
                       </>
                     )}
                   </NavLink>
