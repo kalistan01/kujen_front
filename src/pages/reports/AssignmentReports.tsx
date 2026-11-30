@@ -40,6 +40,7 @@ import {
   SubNav,
 } from "./shared";
 import { brandFile } from "@/lib/brand";
+import { BlChargesView, blChargeRows, blChargesCsv } from "./BlChargesReport";
 
 const VIEWS = [
   { id: "overview", label: "Overview" },
@@ -48,6 +49,7 @@ const VIEWS = [
   { id: "parties", label: "Exporters / Importers" },
   { id: "heldup", label: "Held up" },
   { id: "monthly", label: "Monthly" },
+  { id: "blcharges", label: "BL Charges" },
 ];
 
 const monthChartConfig = {
@@ -75,6 +77,7 @@ export function AssignmentReports({
   const importers = useMemo(() => byImporter(rows), [rows]);
   const heldUp = useMemo(() => heldUpRows(rows), [rows]);
   const monthly = useMemo(() => monthlySeries(rows), [rows]);
+  const blCharges = useMemo(() => blChargeRows(rows), [rows]);
   const money = showMoney();
 
   const exportCsv = () => {
@@ -187,6 +190,11 @@ export function AssignmentReports({
       );
       return;
     }
+    if (view === "blcharges") {
+      const csv = blChargesCsv(blCharges);
+      downloadCsv(brandFile("BL-Charges"), csv.headers, csv.data);
+      return;
+    }
     downloadCsv(brandFile("Assignment-Overview"), ["Metric", "Value"], [
       ["Assignments", overview.assignments],
       ["Containers", overview.containers],
@@ -251,6 +259,7 @@ export function AssignmentReports({
       {view === "monthly" ? (
         <MonthlyView monthly={monthly} money={money} />
       ) : null}
+      {view === "blcharges" ? <BlChargesView items={blCharges} /> : null}
     </div>
   );
 }

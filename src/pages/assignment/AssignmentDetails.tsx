@@ -18,6 +18,8 @@ import Containers from "./components/Containers";
 import Summary from "./components/Summary";
 import Record from "./components/Record";
 import BasicInfo from "./components/BasicInfo";
+import BlCharges from "./components/BlCharges";
+import BlChargesPrint from "./components/BlChargesPrint";
 import AddContainer from "./components/AddContainer";
 import { StatusBadge } from "@/components/StatusBadge";
 import AssignmentPrint from "./components/AssignmentPrint";
@@ -97,6 +99,7 @@ const AssignmentDetails = () => {
   const [bulkFclReceivedDate, setBulkFclReceivedDate] = useState(todayDateInput());
   const [bulkPaying, setBulkPaying] = useState<"pay" | "print" | false>(false);
   const [printOnlyIds, setPrintOnlyIds] = useState<string[] | null>(null);
+  const [printBlCharges, setPrintBlCharges] = useState(false);
   const [query, setQuery] = useState("");
   const [containerFilter, setContainerFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -251,6 +254,16 @@ const AssignmentDetails = () => {
     } finally {
       setExporting(null);
     }
+  };
+
+  const handlePrintBlCharges = async () => {
+    setPrintBlCharges(true);
+    await nextPaint();
+    openPrintDialog(
+      `${brand.name} - BL ${assignment?.blNo || ""} - BL Charges`.trim(),
+      () => setPrintBlCharges(false),
+      { orientation: "portrait" }
+    );
   };
 
   const handlePrint = (onDone?: () => void) => {
@@ -691,6 +704,12 @@ const AssignmentDetails = () => {
             />
           </div>
 
+          <BlCharges
+            assignment={assignment}
+            onSaved={patchAssignment}
+            onPrint={handlePrintBlCharges}
+          />
+
           {canSeeContainers ? (
           <Card className="overflow-visible">
             <CardHeader
@@ -990,7 +1009,10 @@ const AssignmentDetails = () => {
         </DialogContent>
       </Dialog>
     </div>
-    {displayAssignment && (
+    {displayAssignment && printBlCharges ? (
+      <BlChargesPrint assignment={displayAssignment} />
+    ) : null}
+    {displayAssignment && !printBlCharges && (
       <AssignmentPrint
         assignment={displayAssignment}
         containerIds={printOnlyIds}

@@ -8,6 +8,7 @@ import {
 } from "../lib/financials";
 import { canSeeField } from "@/lib/permissions";
 import OtReceipts from "./OtReceipts";
+import { blChargesTotal } from "../lib/blCharges";
 
 function Row({
   label,
@@ -42,11 +43,18 @@ function Summary({
     (chargeFields.length > 0 ||
       canSeeField("advanced") ||
       canSeeField("balancePaid"));
-  const { charges, commissions, total, advanced, balancePaid } =
-    getAssignmentFinancials(assignment?.containers, {
-      chargeFields,
-      commissionFields,
-    });
+  const {
+    charges,
+    commissions,
+    total: containerTotal,
+    advanced,
+    balancePaid,
+  } = getAssignmentFinancials(assignment?.containers, {
+    chargeFields,
+    commissionFields,
+  });
+  const blCharges = blChargesTotal(assignment?.blCharges);
+  const total = containerTotal + blCharges;
   const remaining =
     total -
     (canSeeField("advanced") ? advanced : 0) -
@@ -76,6 +84,11 @@ function Summary({
                 value={charges[field.key]}
               />
             ))}
+
+            <Row
+              label="BL Charges"
+              value={blCharges}
+            />
 
             {showTotals ? (
               <div className="space-y-2 border-t border-border pt-2">
