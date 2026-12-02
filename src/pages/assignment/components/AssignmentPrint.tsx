@@ -2,6 +2,12 @@ import PrintBlTable from "./PrintBlTable";
 import PrintContainersTable from "./PrintContainersTable";
 import PrintSummaryTable from "./PrintSummaryTable";
 import { brand } from "@/lib/brand";
+import {
+  blChargeAmountText,
+  blChargeLines,
+  blChargesTotal,
+  effectiveBlCharges,
+} from "../lib/blCharges";
 
 const formatDateTime = (value?: string) => {
   if (!value) return "—";
@@ -33,6 +39,8 @@ function AssignmentPrint({
     ? allContainers.filter((c: any) => idSet.has(String(c._id)))
     : allContainers;
   const status = (assignment?.status || "pending").replace(/-/g, " ");
+  const blCharges = effectiveBlCharges(assignment);
+  const blLines = blChargeLines(blCharges);
 
   return (
     <div className="hidden print:block print-document print-wide">
@@ -74,6 +82,47 @@ function AssignmentPrint({
         <h2>Total summary</h2>
         <PrintSummaryTable containers={containers} />
       </section>
+
+      {!title ? (
+        <section>
+          <h2>BL charges · amounts in LKR</h2>
+          {blLines.length === 0 ? (
+            <p className="print-empty">No BL charges entered.</p>
+          ) : (
+            <table className="print-table" style={{ width: "60%", fontSize: "9px" }}>
+              <thead>
+                <tr>
+                  <th className="idx">#</th>
+                  <th>Description</th>
+                  <th className="num">Amount (LKR)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {blLines.map((line, index) => (
+                  <tr key={`${line.label}-${index}`}>
+                    <td className="idx">{index + 1}</td>
+                    <td>
+                      {line.label}
+                      {line.note ? (
+                        <span className="print-subdate">{line.note}</span>
+                      ) : null}
+                    </td>
+                    <td className="num">{blChargeAmountText(line.amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={2}>Total BL Charges</td>
+                  <td className="num">
+                    {blChargeAmountText(blChargesTotal(blCharges))}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          )}
+        </section>
+      ) : null}
 
       <p className="print-note">
         Printed on {formatDateTime(new Date().toISOString())} · {brand.name}{" "}

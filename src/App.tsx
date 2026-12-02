@@ -15,6 +15,7 @@ import PrivateRoute from "./PrivateRoute";
 import { SettingsPage } from "./pages/settings/Settings";
 import { OutHireManagement } from "./pages/outhire/OutHireManagement";
 import { BuyerManagement } from "./pages/buyer/BuyerManagement";
+import { ShippingLineManagement } from "./pages/shipping-line/ShippingLineManagement";
 import { StaffMemberManagement } from "./pages/staff-member/StaffMemberManagement";
 import { AttendanceManagement } from "./pages/attendance/AttendanceManagement";
 import { LogsPage } from "./pages/logs/LogsPage";
@@ -63,6 +64,14 @@ const App = () => (
                   element={
                     <RequirePermission ids={[P.DESTINATIONS_VIEW, P.DESTINATIONS_ADD, P.DESTINATIONS_EDIT]}>
                       <OutHireManagement />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="/shipping-lines"
+                  element={
+                    <RequirePermission ids={[P.ASSIGNMENTS_VIEW, P.ASSIGNMENTS_ADD, P.ASSIGNMENTS_EDIT]}>
+                      <ShippingLineManagement />
                     </RequirePermission>
                   }
                 />

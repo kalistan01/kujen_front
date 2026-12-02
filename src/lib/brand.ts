@@ -61,6 +61,8 @@ export const brand = {
   vocPrefix: env("VITE_VOC_PREFIX", "RGB"),
   emailPlaceholder: env("VITE_BRAND_EMAIL_PLACEHOLDER", "you@company.com"),
   themeColor: parseHex(env("VITE_THEME_COLOR", DEFAULT_THEME_COLOR)),
+  phone: env("VITE_BRAND_PHONE", "+94 77 968 4320"),
+  address: env("VITE_BRAND_ADDRESS", "No 228, Cannel Road, Elakanda, Wattala."),
 };
 
 export const brandHsl = hexToHsl(brand.themeColor);

@@ -14,19 +14,31 @@ import { useToast } from "@/hooks/use-toast";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { canEditAssignments } from "@/lib/permissions";
 import baseUrl from "@/api/baseUrl";
-import { formatMoney, toAmount } from "../lib/financials";
-import { SINGLE_FIELDS, blChargesTotal, sumRows } from "../lib/blCharges";
+import { formatMoney, toAmount, todayDateInput } from "../lib/financials";
+import {
+  SINGLE_FIELDS,
+  blChargesTotal,
+  effectiveBlCharges,
+  sumRows,
+} from "../lib/blCharges";
+import { formatDate } from "../lib/dates";
+import ShippingLineSelect from "./ShippingLineSelect";
+import { shippingLineIdOf, useShippingLines } from "@/hooks/useShippingLines";
 
-type AmountRow = { amount: string };
+type RentRow = { date: string; amount: string };
 type OtherRow = { name: string; amount: string };
 
+const emptyRent = (): RentRow => ({ date: todayDateInput(), amount: "" });
 
 type SingleKey = (typeof SINGLE_FIELDS)[number]["key"];
 
 type FormState = Record<SingleKey, string> & {
-  portRent: AmountRow[];
-  shippingRent: AmountRow[];
+  portRent: RentRow[];
+  shippingRent: RentRow[];
   others: OtherRow[];
+  dutyReceiptNo: string;
+  impNo: string;
+  shippingLine: string;
 };
 
 const amountText = (value: unknown) => {
@@ -39,12 +51,18 @@ const buildForm = (charges: any): FormState => {
   SINGLE_FIELDS.forEach(({ key }) => {
     form[key] = amountText(charges?.[key]);
   });
-  const rows = (list: any): AmountRow[] =>
+  const rows = (list: any): RentRow[] =>
     Array.isArray(list) && list.length
-      ? list.map((row: any) => ({ amount: amountText(row?.amount) }))
-      : [{ amount: "" }];
+      ? list.map((row: any) => ({
+          date: String(row?.date || "").slice(0, 10),
+          amount: amountText(row?.amount),
+        }))
+      : [emptyRent()];
   form.portRent = rows(charges?.portRent);
   form.shippingRent = rows(charges?.shippingRent);
+  form.dutyReceiptNo = String(charges?.dutyReceiptNo || "");
+  form.impNo = String(charges?.impNo || "");
+  form.shippingLine = shippingLineIdOf(charges?.shippingLine);
   form.others =
     Array.isArray(charges?.others) && charges.others.length
       ? charges.others.map((row: any) => ({
@@ -65,20 +83,23 @@ function BlCharges({
   onPrint?: () => void;
 }) {
   const { toast } = useToast();
+  const { shippingLines, nameById: shippingLineNames } = useShippingLines();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<FormState>(() => buildForm(null));
 
-  const charges = assignment?.blCharges || {};
+  const charges = effectiveBlCharges(assignment);
   const portRent: any[] = Array.isArray(charges.portRent) ? charges.portRent : [];
   const shippingRent: any[] = Array.isArray(charges.shippingRent)
     ? charges.shippingRent
     : [];
   const others: any[] = Array.isArray(charges.others) ? charges.others : [];
   const total = blChargesTotal(charges);
+  const shippingLineName =
+    shippingLineNames.get(shippingLineIdOf(charges.shippingLine)) || "";
 
   const handleOpen = () => {
-    setForm(buildForm(assignment?.blCharges));
+    setForm(buildForm(charges));
     setOpen(true);
   };
 
@@ -88,22 +109,23 @@ function BlCharges({
   const setRow = (
     list: "portRent" | "shippingRent",
     index: number,
+    field: keyof RentRow,
     value: string
   ) =>
     setForm((prev) => ({
       ...prev,
       [list]: prev[list].map((row, i) =>
-        i === index ? { amount: value } : row
+        i === index ? { ...row, [field]: value } : row
       ),
     }));
 
   const addRow = (list: "portRent" | "shippingRent") =>
-    setForm((prev) => ({ ...prev, [list]: [...prev[list], { amount: "" }] }));
+    setForm((prev) => ({ ...prev, [list]: [...prev[list], emptyRent()] }));
 
   const removeRow = (list: "portRent" | "shippingRent", index: number) =>
     setForm((prev) => {
       const next = prev[list].filter((_, i) => i !== index);
-      return { ...prev, [list]: next.length ? next : [{ amount: "" }] };
+      return { ...prev, [list]: next.length ? next : [emptyRent()] };
     });
 
   const setOther = (index: number, field: keyof OtherRow, value: string) =>
@@ -144,12 +166,16 @@ function BlCharges({
     SINGLE_FIELDS.forEach(({ key }) => {
       payload[key] = toAmount(form[key]);
     });
-    payload.portRent = form.portRent
-      .map((row) => ({ amount: toAmount(row.amount) }))
-      .filter((row) => row.amount > 0);
-    payload.shippingRent = form.shippingRent
-      .map((row) => ({ amount: toAmount(row.amount) }))
-      .filter((row) => row.amount > 0);
+    payload.transport = toAmount(charges.transport);
+    payload.dutyReceiptNo = form.dutyReceiptNo.trim();
+    payload.impNo = form.impNo.trim();
+    payload.shippingLine = form.shippingLine || null;
+    const rentPayload = (list: RentRow[]) =>
+      list
+        .map((row) => ({ date: row.date, amount: toAmount(row.amount) }))
+        .filter((row) => row.amount > 0);
+    payload.portRent = rentPayload(form.portRent);
+    payload.shippingRent = rentPayload(form.shippingRent);
     payload.others = form.others
       .map((row) => ({ name: row.name.trim(), amount: toAmount(row.amount) }))
       .filter((row) => row.name || row.amount > 0);
@@ -191,6 +217,10 @@ function BlCharges({
         <div className="space-y-0.5">
           {rows.map((row, index) => (
             <p key={row?._id || index} className="text-sm font-medium">
+              <span className="mr-1.5 text-xs font-normal text-muted-foreground">
+                {label} {index + 1}
+                {row?.date ? ` · ${formatDate(row.date)}` : ""}:
+              </span>
               {formatMoney(row?.amount)}
             </p>
           ))}
@@ -225,13 +255,23 @@ function BlCharges({
       </div>
       {form[list].map((row, index) => (
         <div key={index} className="flex items-center gap-2">
+          <span className="w-28 shrink-0 text-sm text-muted-foreground">
+            {label} {index + 1}
+          </span>
+          <Input
+            type="date"
+            aria-label={`${label} ${index + 1} date`}
+            className="w-40 shrink-0"
+            value={row.date}
+            onChange={(e) => setRow(list, index, "date", e.target.value)}
+          />
           <Input
             type="number"
             min="0"
             step="0.01"
             placeholder="Amount"
             value={row.amount}
-            onChange={(e) => setRow(list, index, e.target.value)}
+            onChange={(e) => setRow(list, index, "amount", e.target.value)}
           />
           <Button
             type="button"
@@ -250,7 +290,21 @@ function BlCharges({
   return (
     <Card className="border-border/80 shadow-sm">
       <CardHeader className="flex flex-row items-center justify-between space-y-0 py-3">
-        <CardTitle className="text-base">BL Charges (LKR)</CardTitle>
+        <CardTitle className="flex flex-wrap items-baseline gap-x-2 text-base">
+          BL Charges (LKR)
+          {charges.impNo ? (
+            <span className="text-sm font-normal text-muted-foreground">
+              IMP No:{" "}
+              <span className="font-medium text-foreground">{charges.impNo}</span>
+            </span>
+          ) : null}
+          {shippingLineName ? (
+            <span className="text-sm font-normal text-muted-foreground">
+              Shipping Line:{" "}
+              <span className="font-medium text-foreground">{shippingLineName}</span>
+            </span>
+          ) : null}
+        </CardTitle>
         <div className="flex items-center gap-2">
           {onPrint ? (
             <Button type="button" variant="outline" size="sm" onClick={onPrint}>
@@ -284,6 +338,11 @@ function BlCharges({
               <p className="text-sm font-medium">
                 {toAmount(charges[key]) ? formatMoney(charges[key]) : "—"}
               </p>
+              {key === "duty" && charges.dutyReceiptNo ? (
+                <p className="text-xs text-muted-foreground">
+                  Receipt No: {charges.dutyReceiptNo}
+                </p>
+              ) : null}
             </div>
           ))}
         </div>
@@ -316,6 +375,28 @@ function BlCharges({
             <DialogTitle>Edit BL Charges (LKR)</DialogTitle>
           </DialogHeader>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="bl-shippingLine">Shipping Line</Label>
+              <ShippingLineSelect
+                id="bl-shippingLine"
+                shippingLines={shippingLines}
+                value={form.shippingLine}
+                onChange={(id) =>
+                  setForm((prev) => ({ ...prev, shippingLine: id }))
+                }
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="bl-impNo">IMP Number</Label>
+              <Input
+                id="bl-impNo"
+                placeholder="IMP number"
+                value={form.impNo}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, impNo: e.target.value }))
+                }
+              />
+            </div>
             {SINGLE_FIELDS.slice(0, 5).map(({ key, label }) => (
               <div key={key} className="space-y-2">
                 <Label htmlFor={`bl-${key}`}>{label}</Label>
@@ -332,20 +413,49 @@ function BlCharges({
             ))}
             {renderRentInputs("Port Rent", "portRent")}
             {renderRentInputs("Shipping Rent", "shippingRent")}
-            {SINGLE_FIELDS.slice(5).map(({ key, label }) => (
-              <div key={key} className="space-y-2">
-                <Label htmlFor={`bl-${key}`}>{label}</Label>
-                <Input
-                  id={`bl-${key}`}
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  placeholder="0.00"
-                  value={form[key]}
-                  onChange={(e) => setSingle(key, e.target.value)}
-                />
-              </div>
-            ))}
+            {SINGLE_FIELDS.slice(5).map(({ key, label }) =>
+              key === "transport" ? (
+                <div key={key} className="space-y-2">
+                  <Label htmlFor={`bl-${key}`}>{label}</Label>
+                  <Input
+                    id={`bl-${key}`}
+                    type="number"
+                    readOnly
+                    className="bg-muted"
+                    value={amountText(charges.transport) || "0"}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Taken from the Financial Summary total.
+                  </p>
+                </div>
+              ) : (
+                <div key={key} className="space-y-2">
+                  <Label htmlFor={`bl-${key}`}>{label}</Label>
+                  <Input
+                    id={`bl-${key}`}
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="0.00"
+                    value={form[key]}
+                    onChange={(e) => setSingle(key, e.target.value)}
+                  />
+                  {key === "duty" ? (
+                    <Input
+                      aria-label="Duty receipt number"
+                      placeholder="Receipt number"
+                      value={form.dutyReceiptNo}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          dutyReceiptNo: e.target.value,
+                        }))
+                      }
+                    />
+                  ) : null}
+                </div>
+              )
+            )}
             <div className="space-y-2 sm:col-span-2">
               <div className="flex items-center justify-between">
                 <Label>Others</Label>

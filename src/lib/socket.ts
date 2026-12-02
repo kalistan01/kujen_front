@@ -9,6 +9,7 @@ export type SocketModule =
   | "heldup"
   | "outhire"
   | "buyer"
+  | "shippingline"
   | "log";
 
 export type SocketAction = "created" | "updated" | "deleted";

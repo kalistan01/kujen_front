@@ -1,4 +1,11 @@
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Printer } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { nextPaint } from "@/pages/assignment/lib/printPage";
+import { brandFile } from "@/lib/brand";
+import { handlePrint } from "./lib";
 import { formatDate } from "@/pages/assignment/lib/dates";
 import {
   formatMoney,
@@ -8,13 +15,52 @@ import {
 import {
   SINGLE_FIELDS,
   blChargesTotal,
+  effectiveBlCharges,
   sumRows,
 } from "@/pages/assignment/lib/blCharges";
 import { KpiCard, ReportTable } from "./shared";
+import ShippingLineSelect from "@/pages/assignment/components/ShippingLineSelect";
+import { shippingLineIdOf, type ShippingLine } from "@/hooks/useShippingLines";
+
+const rentList = (rows: any): any[] => (Array.isArray(rows) ? rows : []);
+
+const rentDetail = (rows: any) =>
+  rentList(rows)
+    .map((row) =>
+      row?.date
+        ? `${formatDate(row.date)}: ${toAmount(row?.amount)}`
+        : String(toAmount(row?.amount))
+    )
+    .join("; ");
+
+function RentCell({ rows, total }: { rows: any; total: number }) {
+  const list = rentList(rows);
+  if (!list.length) return <>—</>;
+  return (
+    <div className="space-y-0.5">
+      {list.map((row, index) => (
+        <p key={row?._id || index} className="whitespace-nowrap text-xs">
+          {row?.date ? (
+            <span className="text-muted-foreground">{formatDate(row.date)}: </span>
+          ) : null}
+          {formatMoney(toAmount(row?.amount))}
+        </p>
+      ))}
+      {list.length > 1 ? (
+        <p className="whitespace-nowrap text-xs font-semibold">
+          {formatMoney(total)}
+        </p>
+      ) : null}
+    </div>
+  );
+}
 import type { ContainerRow } from "./lib";
 
 export type BlChargeRow = {
   assignment: any;
+  charges: any;
+  shippingLineId: string;
+  shippingLineName: string;
   containers: number;
   portRent: number;
   shippingRent: number;
@@ -25,7 +71,10 @@ export type BlChargeRow = {
 const SINGLE_BEFORE_RENT = SINGLE_FIELDS.slice(0, 5);
 const SINGLE_AFTER_RENT = SINGLE_FIELDS.slice(5);
 
-export function blChargeRows(rows: ContainerRow[]): BlChargeRow[] {
+export function blChargeRows(
+  rows: ContainerRow[],
+  shippingLineNames: Map<string, string> = new Map()
+): BlChargeRow[] {
   const map = new Map<string, BlChargeRow>();
   rows.forEach((row) => {
     const key = String(row.assignment?._id || row.assignment?.blNo || "");
@@ -35,9 +84,13 @@ export function blChargeRows(rows: ContainerRow[]): BlChargeRow[] {
       existing.containers += 1;
       return;
     }
-    const charges = row.assignment?.blCharges || {};
+    const charges = effectiveBlCharges(row.assignment);
+    const shippingLineId = shippingLineIdOf(charges.shippingLine);
     map.set(key, {
       assignment: row.assignment,
+      charges,
+      shippingLineId,
+      shippingLineName: shippingLineNames.get(shippingLineId) || "",
       containers: 1,
       portRent: sumRows(charges.portRent),
       shippingRent: sumRows(charges.shippingRent),
@@ -45,12 +98,19 @@ export function blChargeRows(rows: ContainerRow[]): BlChargeRow[] {
       total: blChargesTotal(charges),
     });
   });
-  return Array.from(map.values()).sort((a, b) => b.total - a.total);
+  const createdTime = (item: BlChargeRow) => {
+    const time = new Date(item.assignment?.createdAt || 0).getTime();
+    return Number.isNaN(time) ? 0 : time;
+  };
+  // Newest assignments first.
+  return Array.from(map.values()).sort((a, b) => createdTime(b) - createdTime(a));
 }
 
 export function blChargesCsv(items: BlChargeRow[]) {
   const headers = [
     "BL",
+    "Shipping Line",
+    "IMP No",
     "Cusdec Date",
     "Cusdec No",
     "Reg No",
@@ -60,20 +120,25 @@ export function blChargesCsv(items: BlChargeRow[]) {
     "Containers",
     ...SINGLE_BEFORE_RENT.map((field) => field.label),
     "Port Rent",
+    "Port Rent Detail",
     "Shipping Rent",
+    "Shipping Rent Detail",
     ...SINGLE_AFTER_RENT.map((field) => field.label),
+    "Duty Receipt No",
     "Others",
     "Others Detail",
     "Total",
   ];
   const data = items.map((item) => {
     const a = item.assignment || {};
-    const charges = a.blCharges || {};
+    const charges = item.charges || {};
     const othersDetail = (Array.isArray(charges.others) ? charges.others : [])
       .map((row: any) => `${row?.name || "Other"}: ${toAmount(row?.amount)}`)
       .join("; ");
     return [
       a.blNo || "",
+      item.shippingLineName,
+      charges.impNo || "",
       a.cusdecDate ? formatDate(a.cusdecDate) : "",
       a.cusdecNo || "",
       a.regNo || "",
@@ -83,8 +148,11 @@ export function blChargesCsv(items: BlChargeRow[]) {
       item.containers,
       ...SINGLE_BEFORE_RENT.map((field) => toAmount(charges[field.key])),
       item.portRent,
+      rentDetail(charges.portRent),
       item.shippingRent,
+      rentDetail(charges.shippingRent),
       ...SINGLE_AFTER_RENT.map((field) => toAmount(charges[field.key])),
+      charges.dutyReceiptNo || "",
       item.others,
       othersDetail,
       item.total,
@@ -96,16 +164,106 @@ export function blChargesCsv(items: BlChargeRow[]) {
 const moneyCell = (value: unknown) =>
   toAmount(value) ? formatMoney(toAmount(value)) : "—";
 
-export function BlChargesView({ items }: { items: BlChargeRow[] }) {
+export function BlChargesView({
+  items,
+  shippingLines,
+  shippingLineFilter,
+  onShippingLineFilterChange,
+}: {
+  items: BlChargeRow[];
+  shippingLines: ShippingLine[];
+  shippingLineFilter: string;
+  onShippingLineFilterChange: (id: string) => void;
+}) {
   const navigate = useNavigate();
+  const filterName =
+    shippingLines.find((line) => line._id === shippingLineFilter)?.name || "";
   const grandTotal = items.reduce((sum, item) => sum + item.total, 0);
   const withCharges = items.filter((item) => item.total > 0).length;
+  const rowId = (item: BlChargeRow) =>
+    String(item.assignment?._id || item.assignment?.blNo || "");
+
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [printSelectedOnly, setPrintSelectedOnly] = useState(false);
+  const selectedItems = useMemo(() => {
+    const ids = new Set(selectedIds);
+    return items.filter((item) => ids.has(rowId(item)));
+  }, [items, selectedIds]);
+  const allSelected =
+    items.length > 0 && selectedItems.length === items.length;
+
+  const toggleRow = (item: BlChargeRow, checked: boolean) => {
+    const id = rowId(item);
+    setSelectedIds((prev) =>
+      checked ? [...prev.filter((value) => value !== id), id] : prev.filter((value) => value !== id)
+    );
+  };
+
+  const toggleAll = (checked: boolean) =>
+    setSelectedIds(checked ? items.map(rowId) : []);
+
+  const printSelected = async () => {
+    if (!selectedItems.length) return;
+    setPrintSelectedOnly(true);
+    await nextPaint();
+    handlePrint(brandFile("Assignment-blcharges-Selected"));
+    setPrintSelectedOnly(false);
+  };
+
+  const printItems = printSelectedOnly ? selectedItems : items;
+  const printTotal = printItems.reduce((sum, item) => sum + item.total, 0);
 
   return (
     <div className="space-y-4">
       <style>{"@media print { @page { size: A4 landscape; margin: 8mm; } }"}</style>
-      <BlChargesPrint items={items} grandTotal={grandTotal} />
+      <BlChargesPrint
+        items={printItems}
+        grandTotal={printTotal}
+        filterName={filterName}
+      />
       <div className="space-y-4 print:hidden">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm text-muted-foreground">Shipping line</span>
+        <div className="w-full sm:w-64">
+          <ShippingLineSelect
+            shippingLines={shippingLines}
+            value={shippingLineFilter}
+            onChange={onShippingLineFilterChange}
+            allLabel="All shipping lines"
+          />
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox
+              checked={allSelected}
+              onCheckedChange={(checked) => toggleAll(Boolean(checked))}
+              aria-label="Select all BLs"
+            />
+            Select all
+          </label>
+          {selectedItems.length ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-8"
+              onClick={() => setSelectedIds([])}
+            >
+              Clear
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            size="sm"
+            className="h-8"
+            disabled={!selectedItems.length}
+            onClick={printSelected}
+          >
+            <Printer className="h-4 w-4" />
+            Print selected ({selectedItems.length})
+          </Button>
+        </div>
+      </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard label="BLs" value={String(items.length)} />
         <KpiCard
@@ -127,6 +285,18 @@ export function BlChargesView({ items }: { items: BlChargeRow[] }) {
         rowKey={(item) => String(item.assignment?._id || item.assignment?.blNo)}
         columns={[
           {
+            key: "select",
+            label: "",
+            className: "w-8",
+            cell: (item) => (
+              <Checkbox
+                checked={selectedIds.includes(rowId(item))}
+                onCheckedChange={(checked) => toggleRow(item, Boolean(checked))}
+                aria-label={`Select BL ${item.assignment?.blNo || ""}`}
+              />
+            ),
+          },
+          {
             key: "bl",
             label: "BL",
             cell: (item) => (
@@ -137,6 +307,18 @@ export function BlChargesView({ items }: { items: BlChargeRow[] }) {
               >
                 {item.assignment?.blNo || "—"}
               </button>
+            ),
+          },
+          {
+            key: "shippingLine",
+            label: "Shipping Line",
+            cell: (item) => item.shippingLineName || "—",
+          },
+          {
+            key: "impNo",
+            label: "IMP No",
+            cell: (item) => (
+              <span className="whitespace-nowrap">{item.charges?.impNo || "—"}</span>
             ),
           },
           {
@@ -186,34 +368,53 @@ export function BlChargesView({ items }: { items: BlChargeRow[] }) {
             label: field.label,
             align: "right" as const,
             cell: (item: BlChargeRow) =>
-              moneyCell(item.assignment?.blCharges?.[field.key]),
+              moneyCell(item.charges?.[field.key]),
           })),
           {
             key: "portRent",
             label: "Port Rent",
             align: "right",
-            cell: (item) => moneyCell(item.portRent),
+            cell: (item) => (
+              <RentCell
+                rows={item.charges?.portRent}
+                total={item.portRent}
+              />
+            ),
           },
           {
             key: "shippingRent",
             label: "Shipping Rent",
             align: "right",
-            cell: (item) => moneyCell(item.shippingRent),
+            cell: (item) => (
+              <RentCell
+                rows={item.charges?.shippingRent}
+                total={item.shippingRent}
+              />
+            ),
           },
           ...SINGLE_AFTER_RENT.map((field) => ({
             key: field.key,
             label: field.label,
             align: "right" as const,
             cell: (item: BlChargeRow) =>
-              moneyCell(item.assignment?.blCharges?.[field.key]),
+              field.key === "duty" && item.charges?.dutyReceiptNo ? (
+                <div>
+                  <p>{moneyCell(item.charges?.[field.key])}</p>
+                  <p className="whitespace-nowrap text-xs text-muted-foreground">
+                    Rcpt: {item.charges.dutyReceiptNo}
+                  </p>
+                </div>
+              ) : (
+                moneyCell(item.charges?.[field.key])
+              ),
           })),
           {
             key: "others",
             label: "Others",
             align: "right",
             cell: (item) => {
-              const list: any[] = Array.isArray(item.assignment?.blCharges?.others)
-                ? item.assignment.blCharges.others
+              const list: any[] = Array.isArray(item.charges?.others)
+                ? item.charges.others
                 : [];
               if (!list.length) return "—";
               return (
@@ -265,32 +466,49 @@ const PRINT_SHORT_LABELS: Record<string, string> = {
 function BlChargesPrint({
   items,
   grandTotal,
+  filterName,
 }: {
   items: BlChargeRow[];
   grandTotal: number;
+  filterName?: string;
 }) {
   const chargeColumns: Array<{
     key: string;
     label: string;
     value: (item: BlChargeRow) => number;
+    rows?: (item: BlChargeRow) => any[];
+    note?: (item: BlChargeRow) => string;
   }> = [
     ...SINGLE_BEFORE_RENT.map((field) => ({
       key: field.key,
       label: PRINT_SHORT_LABELS[field.key] || field.label,
       value: (item: BlChargeRow) =>
-        toAmount(item.assignment?.blCharges?.[field.key]),
+        toAmount(item.charges?.[field.key]),
     })),
-    { key: "portRent", label: "Port Rent", value: (item) => item.portRent },
+    {
+      key: "portRent",
+      label: "Port Rent",
+      value: (item) => item.portRent,
+      rows: (item) => rentList(item.charges?.portRent),
+    },
     {
       key: "shippingRent",
       label: "Shipping Rent",
       value: (item) => item.shippingRent,
+      rows: (item) => rentList(item.charges?.shippingRent),
     },
     ...SINGLE_AFTER_RENT.map((field) => ({
       key: field.key,
       label: PRINT_SHORT_LABELS[field.key] || field.label,
       value: (item: BlChargeRow) =>
-        toAmount(item.assignment?.blCharges?.[field.key]),
+        toAmount(item.charges?.[field.key]),
+      note:
+        field.key === "duty"
+          ? (item: BlChargeRow) =>
+              item.charges?.dutyReceiptNo
+                ? `Rcpt: ${item.charges.dutyReceiptNo}`
+                : ""
+          : undefined,
     })),
   ];
   const cell = "border border-black/40 px-1 py-0.5 align-top";
@@ -301,7 +519,10 @@ function BlChargesPrint({
   return (
     <div className="hidden text-black print:block">
       <div className="mb-2 flex items-end justify-between text-[10px]">
-        <p className="text-sm font-bold">BL Charges Report (LKR)</p>
+        <p className="text-sm font-bold">
+          BL Charges Report (LKR)
+          {filterName ? ` · ${filterName}` : ""}
+        </p>
         <p>
           {items.length} BLs · Printed {formatDate(new Date().toISOString())}
         </p>
@@ -310,7 +531,8 @@ function BlChargesPrint({
         <table className="w-full border-collapse text-[8px] leading-tight">
           <thead>
             <tr className="bg-black/5">
-              <th className={`${cell} text-left`}>BL No</th>
+              <th className={`${cell} text-left`}>BL No / Shipping Line</th>
+              <th className={`${cell} text-left`}>IMP No</th>
               <th className={`${cell} text-left`}>Cusdec No / Date</th>
               <th className={`${cell} text-left`}>Reg No</th>
               <th className={`${cell} text-left`}>Item</th>
@@ -328,15 +550,24 @@ function BlChargesPrint({
           <tbody>
             {items.map((item) => {
               const a = item.assignment || {};
-              const others: any[] = Array.isArray(a.blCharges?.others)
-                ? a.blCharges.others
+              const others: any[] = Array.isArray(item.charges?.others)
+                ? item.charges.others
                 : [];
               return (
                 <tr
                   key={String(a._id || a.blNo)}
                   className="break-inside-avoid"
                 >
-                  <td className={`${cell} font-semibold`}>{a.blNo || "—"}</td>
+                  <td className={cell}>
+                    <span className="font-semibold">{a.blNo || "—"}</span>
+                    {item.shippingLineName ? (
+                      <>
+                        <br />
+                        {item.shippingLineName}
+                      </>
+                    ) : null}
+                  </td>
+                  <td className={cell}>{item.charges?.impNo || "—"}</td>
                   <td className={cell}>
                     {a.cusdecNo || "—"}
                     <br />
@@ -350,11 +581,35 @@ function BlChargesPrint({
                     {a.importer || "—"}
                   </td>
                   <td className={num}>{item.containers}</td>
-                  {chargeColumns.map((column) => (
-                    <td key={column.key} className={num}>
-                      {formatMoneyCompact(column.value(item))}
-                    </td>
-                  ))}
+                  {chargeColumns.map((column) => {
+                    const rentRows = column.rows?.(item) || [];
+                    return (
+                      <td key={column.key} className={num}>
+                        {rentRows.some((row) => row?.date) ? (
+                          <>
+                            {rentRows.map((row, index) => (
+                              <div key={row?._id || index}>
+                                {row?.date ? `${formatDate(row.date)}: ` : ""}
+                                {formatMoneyCompact(toAmount(row?.amount))}
+                              </div>
+                            ))}
+                            {rentRows.length > 1 ? (
+                              <div className="font-semibold">
+                                {formatMoneyCompact(column.value(item))}
+                              </div>
+                            ) : null}
+                          </>
+                        ) : (
+                          <>
+                            {formatMoneyCompact(column.value(item))}
+                            {column.note?.(item) ? (
+                              <div className="text-[7px]">{column.note(item)}</div>
+                            ) : null}
+                          </>
+                        )}
+                      </td>
+                    );
+                  })}
                   <td className={cell}>
                     {others.length
                       ? others.map((row, index) => (
@@ -376,7 +631,7 @@ function BlChargesPrint({
           </tbody>
           <tfoot>
             <tr className="bg-black/5 font-bold">
-              <td className={cell} colSpan={5}>
+              <td className={cell} colSpan={6}>
                 Total
               </td>
               <td className={num}>{containers}</td>

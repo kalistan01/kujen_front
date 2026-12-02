@@ -10,6 +10,8 @@ interface ImportMetaEnv {
   readonly VITE_VOC_PREFIX?: string;
   readonly VITE_BRAND_EMAIL_PLACEHOLDER?: string;
   readonly VITE_THEME_COLOR?: string;
+  readonly VITE_BRAND_PHONE?: string;
+  readonly VITE_BRAND_ADDRESS?: string;
 }
 
 interface ImportMeta {

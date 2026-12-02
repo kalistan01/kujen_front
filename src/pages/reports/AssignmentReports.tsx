@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { Badge } from "@/components/ui/badge";
@@ -41,6 +41,7 @@ import {
 } from "./shared";
 import { brandFile } from "@/lib/brand";
 import { BlChargesView, blChargeRows, blChargesCsv } from "./BlChargesReport";
+import { useShippingLines } from "@/hooks/useShippingLines";
 
 const VIEWS = [
   { id: "overview", label: "Overview" },
@@ -77,7 +78,14 @@ export function AssignmentReports({
   const importers = useMemo(() => byImporter(rows), [rows]);
   const heldUp = useMemo(() => heldUpRows(rows), [rows]);
   const monthly = useMemo(() => monthlySeries(rows), [rows]);
-  const blCharges = useMemo(() => blChargeRows(rows), [rows]);
+  const { shippingLines, nameById: shippingLineNames } = useShippingLines();
+  const [shippingLineFilter, setShippingLineFilter] = useState("");
+  const blCharges = useMemo(() => {
+    const items = blChargeRows(rows, shippingLineNames);
+    return shippingLineFilter
+      ? items.filter((item) => item.shippingLineId === shippingLineFilter)
+      : items;
+  }, [rows, shippingLineNames, shippingLineFilter]);
   const money = showMoney();
 
   const exportCsv = () => {
@@ -259,7 +267,14 @@ export function AssignmentReports({
       {view === "monthly" ? (
         <MonthlyView monthly={monthly} money={money} />
       ) : null}
-      {view === "blcharges" ? <BlChargesView items={blCharges} /> : null}
+      {view === "blcharges" ? (
+        <BlChargesView
+          items={blCharges}
+          shippingLines={shippingLines}
+          shippingLineFilter={shippingLineFilter}
+          onShippingLineFilterChange={setShippingLineFilter}
+        />
+      ) : null}
     </div>
   );
 }

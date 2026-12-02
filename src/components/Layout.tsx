@@ -19,6 +19,7 @@ import {
   UserRound,
   CalendarCheck,
   Receipt,
+  Ship,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { OutHireTableModal } from "@/components/OutHireTableModal";
@@ -88,6 +89,13 @@ const allMenuItems = [
     icon: Contact,
     path: "/buyers",
     permission: [P.BUYERS_VIEW, P.BUYERS_ADD, P.BUYERS_EDIT],
+  },
+  {
+    id: "shipping-lines",
+    label: "Shipping Lines",
+    icon: Ship,
+    path: "/shipping-lines",
+    permission: [P.ASSIGNMENTS_VIEW, P.ASSIGNMENTS_ADD, P.ASSIGNMENTS_EDIT],
   },
   {
     id: "staff-members",
