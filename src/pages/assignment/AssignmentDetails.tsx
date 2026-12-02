@@ -50,7 +50,7 @@ import {
   containersGroupedByYardTrip,
   mergePopulatedAssignment,
 } from "./lib/containerDisplay";
-import { can, canEditField, canEditAssignments, canViewContainers, canAddContainers, canEditContainers, P } from "@/lib/permissions";
+import { can, canEditField, canEditAssignments, canViewContainers, canAddContainers, canEditContainers, canViewBlCharges, P } from "@/lib/permissions";
 import { isAdminUser } from "@/lib/auth";
 import { scopeAssignmentContainers } from "@/lib/lorryScope";
 import { useEntitySync } from "@/hooks/useEntitySync";
@@ -704,11 +704,13 @@ const AssignmentDetails = () => {
             />
           </div>
 
-          <BlCharges
-            assignment={assignment}
-            onSaved={patchAssignment}
-            onPrint={handlePrintBlCharges}
-          />
+          {canViewBlCharges() ? (
+            <BlCharges
+              assignment={assignment}
+              onSaved={patchAssignment}
+              onPrint={handlePrintBlCharges}
+            />
+          ) : null}
 
           {canSeeContainers ? (
           <Card className="overflow-visible">

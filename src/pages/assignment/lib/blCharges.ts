@@ -1,5 +1,6 @@
 import {
   CHARGE_FIELDS,
+  COMMISSION_FIELDS,
   getAssignmentFinancials,
   roundMoney,
   toAmount,
@@ -17,7 +18,16 @@ export const SINGLE_FIELDS = [
   { key: "clearingFee", label: "Clearing Fee" },
   { key: "transport", label: "Transport" },
   { key: "transportCommission", label: "Transport Commission" },
+  { key: "otCharges", label: "OT Charges" },
 ] as const;
+
+/** BL charge fields filled automatically (read-only in the edit modal). */
+export const AUTO_FIELDS: Record<string, string> = {
+  transport: "Taken from the Financial Summary total.",
+  clearingFee: "Agent Fee total from the Commissions.",
+  transportCommission: "Transport Commission total from the Commissions.",
+  otCharges: "Sum of the OT receipts.",
+};
 
 export const sumRows = (list: any) =>
   (Array.isArray(list) ? list : []).reduce(
@@ -45,11 +55,32 @@ export const transportFromSummary = (assignment: any) =>
     chargeFields: CHARGE_FIELDS.filter((field) => canSeeField(field.key)),
   }).total;
 
-/** Saved BL charges with Transport taken from the Financial Summary total. */
-export const effectiveBlCharges = (assignment: any) => ({
-  ...(assignment?.blCharges || {}),
-  transport: transportFromSummary(assignment),
-});
+/** Commission totals (Agent Fee, Transport Commission) of the containers. */
+export const commissionsFromSummary = (assignment: any) =>
+  getAssignmentFinancials(assignment?.containers || [], {
+    chargeFields: CHARGE_FIELDS.filter((field) => canSeeField(field.key)),
+    commissionFields: COMMISSION_FIELDS.filter((field) => canSeeField(field.key)),
+  }).commissions;
+
+/** OT charges always equal the total of the assignment's OT receipts. */
+export const otChargesFromReceipts = (assignment: any) =>
+  roundMoney(sumRows(assignment?.otReceipts));
+
+/**
+ * Saved BL charges with Transport taken from the Financial Summary total,
+ * Clearing Fee from the Agent Fee total, Transport Commission from the
+ * Transport Commission total and OT Charges from the OT receipts.
+ */
+export const effectiveBlCharges = (assignment: any) => {
+  const commissions = commissionsFromSummary(assignment);
+  return {
+    ...(assignment?.blCharges || {}),
+    transport: transportFromSummary(assignment),
+    clearingFee: roundMoney(toAmount(commissions?.agentFee)),
+    transportCommission: roundMoney(toAmount(commissions?.transportCommission)),
+    otCharges: otChargesFromReceipts(assignment),
+  };
+};
 
 export const blChargeAmountText = (value: number) =>
   roundMoney(toAmount(value)).toLocaleString("en-US", {
@@ -86,7 +117,7 @@ export function blChargeLines(charges: any): BlChargeLine[] {
   ["doCharges", "containerDeposit", "slpaCharges", "slsiCharge", "rctCharges"].forEach(single);
   list("Port Rent", charges?.portRent);
   list("Shipping Rent", charges?.shippingRent);
-  ["duty", "clearingFee", "transport", "transportCommission"].forEach(single);
+  ["duty", "clearingFee", "transport", "transportCommission", "otCharges"].forEach(single);
   (Array.isArray(charges?.others) ? charges.others : []).forEach((row: any) =>
     lines.push({ label: row?.name || "Other", amount: toAmount(row?.amount) })
   );

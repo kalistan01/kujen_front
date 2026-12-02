@@ -12,10 +12,11 @@ import { Label } from "@/components/ui/label";
 import { Edit, Loader2, Plus, Printer, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { getApiErrorMessage } from "@/lib/apiError";
-import { canEditAssignments } from "@/lib/permissions";
+import { canEditBlCharges } from "@/lib/permissions";
 import baseUrl from "@/api/baseUrl";
 import { formatMoney, toAmount, todayDateInput } from "../lib/financials";
 import {
+  AUTO_FIELDS,
   SINGLE_FIELDS,
   blChargesTotal,
   effectiveBlCharges,
@@ -167,6 +168,9 @@ function BlCharges({
       payload[key] = toAmount(form[key]);
     });
     payload.transport = toAmount(charges.transport);
+    payload.clearingFee = toAmount(charges.clearingFee);
+    payload.transportCommission = toAmount(charges.transportCommission);
+    delete payload.otCharges;
     payload.dutyReceiptNo = form.dutyReceiptNo.trim();
     payload.impNo = form.impNo.trim();
     payload.shippingLine = form.shippingLine || null;
@@ -312,7 +316,7 @@ function BlCharges({
               Print
             </Button>
           ) : null}
-          {canEditAssignments() ? (
+          {canEditBlCharges() ? (
             <Button type="button" variant="outline" size="sm" onClick={handleOpen}>
               <Edit className="h-3.5 w-3.5" />
               Edit
@@ -414,21 +418,8 @@ function BlCharges({
             {renderRentInputs("Port Rent", "portRent")}
             {renderRentInputs("Shipping Rent", "shippingRent")}
             {SINGLE_FIELDS.slice(5).map(({ key, label }) =>
-              key === "transport" ? (
-                <div key={key} className="space-y-2">
-                  <Label htmlFor={`bl-${key}`}>{label}</Label>
-                  <Input
-                    id={`bl-${key}`}
-                    type="number"
-                    readOnly
-                    className="bg-muted"
-                    value={amountText(charges.transport) || "0"}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    Taken from the Financial Summary total.
-                  </p>
-                </div>
-              ) : (
+              // Auto-calculated fields are not shown in the edit modal.
+              AUTO_FIELDS[key] ? null : (
                 <div key={key} className="space-y-2">
                   <Label htmlFor={`bl-${key}`}>{label}</Label>
                   <Input

@@ -2,6 +2,8 @@ import PrintBlTable from "./PrintBlTable";
 import PrintContainersTable from "./PrintContainersTable";
 import PrintSummaryTable from "./PrintSummaryTable";
 import { brand } from "@/lib/brand";
+import { canViewBlCharges } from "@/lib/permissions";
+import { shippingLineIdOf, useShippingLines } from "@/hooks/useShippingLines";
 import {
   blChargeAmountText,
   blChargeLines,
@@ -41,6 +43,9 @@ function AssignmentPrint({
   const status = (assignment?.status || "pending").replace(/-/g, " ");
   const blCharges = effectiveBlCharges(assignment);
   const blLines = blChargeLines(blCharges);
+  const { nameById: shippingLineNames } = useShippingLines();
+  const shippingLineName =
+    shippingLineNames.get(shippingLineIdOf(blCharges.shippingLine)) || "";
 
   return (
     <div className="hidden print:block print-document print-wide">
@@ -83,9 +88,14 @@ function AssignmentPrint({
         <PrintSummaryTable containers={containers} />
       </section>
 
-      {!title ? (
+      {!title && canViewBlCharges() ? (
         <section>
           <h2>BL charges · amounts in LKR</h2>
+          <p style={{ margin: "0 0 6px", fontSize: "10px" }}>
+            <strong>IMP No:</strong> {blCharges.impNo || "—"}
+            {"   ·   "}
+            <strong>Shipping Line:</strong> {shippingLineName || "—"}
+          </p>
           {blLines.length === 0 ? (
             <p className="print-empty">No BL charges entered.</p>
           ) : (

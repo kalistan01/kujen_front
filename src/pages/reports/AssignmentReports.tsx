@@ -10,7 +10,7 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart";
-import { canSeeField } from "@/lib/permissions";
+import { canSeeField, canViewBlCharges } from "@/lib/permissions";
 import {
   containerDestination,
   containerLorry,
@@ -71,6 +71,12 @@ export function AssignmentReports({
   view: string;
   onViewChange: (value: string) => void;
 }) {
+  // BL Charges tab: admin always; other roles need View or Edit BL Charges.
+  const showBlCharges = canViewBlCharges();
+  if (view === "blcharges" && !showBlCharges) view = "overview";
+  const views = showBlCharges
+    ? VIEWS
+    : VIEWS.filter((item) => item.id !== "blcharges");
   const overview = useMemo(() => assignmentOverview(rows), [rows]);
   const outstanding = useMemo(() => outstandingRows(rows), [rows]);
   const destinations = useMemo(() => byDestination(rows), [rows]);
@@ -226,7 +232,7 @@ export function AssignmentReports({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <SubNav items={VIEWS} value={view} onChange={onViewChange} />
+        <SubNav items={views} value={view} onChange={onViewChange} />
         <div className="flex items-center gap-2">
           <Badge variant="secondary">{rows.length} containers</Badge>
           <ReportActions

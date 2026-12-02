@@ -73,6 +73,8 @@ export const P = {
   OT_RECEIPTS_VIEW: 72,
   OT_RECEIPTS_ADD: 73,
   OT_RECEIPTS_EDIT: 74,
+  BL_CHARGES_VIEW: 75,
+  BL_CHARGES_EDIT: 76,
 } as const;
 
 export type PermissionId = (typeof P)[keyof typeof P];
@@ -167,6 +169,13 @@ export const PAGE_ACCESS: PageAccessItem[] = [
     addId: P.OT_RECEIPTS_ADD,
     editId: P.OT_RECEIPTS_EDIT,
   },
+  {
+    name: "BL Charges",
+    description: "BL charges card, prints, and report",
+    viewId: P.BL_CHARGES_VIEW,
+    editId: P.BL_CHARGES_EDIT,
+    requiresViewId: P.ASSIGNMENTS_VIEW,
+  },
 ];
 
 export const PAGE_PERMISSIONS: PermissionItem[] = [
@@ -199,6 +208,8 @@ export const PAGE_PERMISSIONS: PermissionItem[] = [
   { id: P.OT_RECEIPTS_VIEW, name: "View OT Paid", description: "Open OT Paid and see OT receipts", group: "pages" },
   { id: P.OT_RECEIPTS_ADD, name: "Add OT Receipts", description: "Add OT receipts on assignment details", group: "pages" },
   { id: P.OT_RECEIPTS_EDIT, name: "Edit OT Receipts", description: "Change OT receipt details and status", group: "pages" },
+  { id: P.BL_CHARGES_VIEW, name: "View BL Charges", description: "See BL charges on assignments, prints, and reports", group: "pages" },
+  { id: P.BL_CHARGES_EDIT, name: "Edit BL Charges", description: "Change BL charges on assignment details", group: "pages" },
   { id: P.LOGS_VIEW, name: "View Logs", description: "Open the activity log", group: "pages" },
 ];
 
@@ -303,7 +314,18 @@ const MUST_GRANT = new Set<number>([
   P.ATTENDANCE_MARK,
   P.OT_RECEIPTS_ADD,
   P.OT_RECEIPTS_EDIT,
+  P.BL_CHARGES_VIEW,
+  P.BL_CHARGES_EDIT,
 ]);
+
+/** BL charges: admin always; other roles need View or Edit BL Charges. */
+export function canViewBlCharges(user: AuthUser | null = getAuthUser()) {
+  return can(P.BL_CHARGES_VIEW, user) || can(P.BL_CHARGES_EDIT, user);
+}
+
+export function canEditBlCharges(user: AuthUser | null = getAuthUser()) {
+  return can(P.BL_CHARGES_EDIT, user);
+}
 
 export const FIELD_KEY_TO_ID: Record<string, number> = Object.fromEntries(
   FIELD_PERMISSIONS.filter((item) => item.key && item.key !== "totals").map(

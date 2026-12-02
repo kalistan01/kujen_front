@@ -42,7 +42,7 @@ function Summary({
     (chargeFields.length > 0 ||
       canSeeField("advanced") ||
       canSeeField("balancePaid"));
-  const { charges, commissions, total, advanced, balancePaid } =
+  const { charges, total, advanced, balancePaid } =
     getAssignmentFinancials(assignment?.containers, {
       chargeFields,
       commissionFields,
@@ -52,7 +52,7 @@ function Summary({
     (canSeeField("advanced") ? advanced : 0) -
     (canSeeField("balancePaid") ? balancePaid : 0);
 
-  if (!chargeFields.length && !commissionFields.length && !showTotals) {
+  if (!chargeFields.length && !showTotals) {
     return (
       <OtReceipts
         assignment={assignment}
@@ -97,24 +97,6 @@ function Summary({
                 <Row label="Remaining" value={remaining} className="font-bold" />
               </div>
             ) : null}
-          </CardContent>
-        </Card>
-      ) : null}
-
-      {commissionFields.length ? (
-        <Card className="border-[hsl(var(--brand-navy))]/20 bg-[hsl(var(--brand-navy))]/8 shadow-sm dark:border-white/10 dark:bg-white/10">
-          <CardHeader className="py-3">
-            <CardTitle className="text-base">Commissions</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 pb-4">
-            {commissionFields.map((field) => (
-              <Row
-                key={field.key}
-                label={field.label}
-                value={commissions[field.key]}
-                className="font-medium"
-              />
-            ))}
           </CardContent>
         </Card>
       ) : null}

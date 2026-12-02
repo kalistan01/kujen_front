@@ -461,6 +461,7 @@ const PRINT_SHORT_LABELS: Record<string, string> = {
   clearingFee: "Clearing Fee",
   transport: "Transport",
   transportCommission: "Trans. Comm.",
+  otCharges: "OT",
 };
 
 function BlChargesPrint({
